@@ -1,7 +1,8 @@
 ﻿"use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useQueryStates } from "nuqs";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -52,6 +53,14 @@ import {
 import { useServiceTypesQuery } from "@/queries/serviceTypeQuery";
 
 import { notifyGoogleSync } from "./components/agendaApi";
+import {
+	AGENDA_VIEWS,
+	agendaDayParser,
+	agendaUrlOptions,
+	agendaUrlParsers,
+	buildAgendaHref,
+	buildSessionHref
+} from "./components/agendaUrlState";
 import { externalsToEvents, sessionsToEvents } from "./components/agendaEvents";
 import {
 	AGENDA_VIEW_STORAGE_KEY,
@@ -61,23 +70,47 @@ import type { FC } from "react";
 
 const AgendaClient: FC = () => {
 	usePageTitle("Agenda");
-	const searchParams = useSearchParams();
+	const router = useRouter();
+	const [urlState, setUrlState] = useQueryStates(
+		agendaUrlParsers,
+		agendaUrlOptions
+	);
 
-	const initialPatientId = searchParams.get("patientId") ?? "";
-	const initialDate = searchParams.get("date") ?? "";
+	/**
+	 * Parâmetros de entrada (atalhos do dashboard / lista de pacientes),
+	 * lidos uma vez: `date` abre o composer e `patientId` pré-seleciona o paciente.
+	 */
+	const [entry] = useState(() => ({
+		patientId: urlState.patientId ?? "",
+		date: urlState.date ?? "",
+		anchor:
+			urlState.day ?? agendaDayParser.parse(urlState.date ?? "") ?? new Date()
+	}));
+	const initialPatientId = entry.patientId;
+	const initialDate = entry.date;
 	const todayStr = toDateString(new Date());
-	const initialAnchor = initialDate ? parseDateString(initialDate) : new Date();
 
-	const { value: view, setValue: setView } = useLocalStorageState<View>({
-		key: AGENDA_VIEW_STORAGE_KEY,
-		initialValue: Views.WEEK,
-		parse: parseAgendaView
-	});
-	const [date, setDate] = useState(initialAnchor);
+	const { value: storedView, setValue: setStoredView } =
+		useLocalStorageState<View>({
+			key: AGENDA_VIEW_STORAGE_KEY,
+			initialValue: Views.WEEK,
+			parse: parseAgendaView
+		});
+
+	/** URL manda: o dia e a visualização da URL vencem o padrão/preferência salva. */
+	const date = urlState.day ?? entry.anchor;
+	const view: View = urlState.view ?? storedView;
+
+	const setDate = (next: Date) => void setUrlState({ day: next });
+	const setView = (next: View) => {
+		setStoredView(next);
+		void setUrlState({ view: next as (typeof AGENDA_VIEWS)[number] });
+	};
+
 	const [composerOpen, setComposerOpen] = useState(
 		Boolean(initialPatientId || initialDate)
 	);
-	const [selectedDay, setSelectedDay] = useState(initialDate || todayStr);
+	const [selectedDay, setSelectedDay] = useState(toDateString(entry.anchor));
 	const [overlapReason, setOverlapReason] = useState("");
 	const [pendingOverlap, setPendingOverlap] = useState(false);
 	const [overlapConflicts, setOverlapConflicts] = useState<OverlapConflict[]>(
@@ -106,6 +139,19 @@ const AgendaClient: FC = () => {
 		},
 		mode: "all"
 	});
+
+	/**
+	 * Consome os parâmetros de entrada: passa o dia para `day` e limpa
+	 * `date`/`patientId`, senão o composer reabriria ao voltar do agendamento.
+	 */
+	useEffect(() => {
+		if (!urlState.date && !urlState.patientId) return;
+		void setUrlState({
+			day: urlState.day ?? entry.anchor,
+			date: null,
+			patientId: null
+		});
+	}, [urlState.date, urlState.patientId, urlState.day, entry.anchor, setUrlState]);
 
 	const range = useMemo(() => {
 		if (view === Views.MONTH) {
@@ -257,7 +303,9 @@ const AgendaClient: FC = () => {
 				action: {
 					label: "Ver",
 					onClick: () => {
-						window.location.href = `/admin/sessions/${result.data.id}`;
+						router.push(
+							buildSessionHref(result.data.id, buildAgendaHref(date, view))
+						);
 					}
 				}
 			});
@@ -466,6 +514,11 @@ const AgendaClient: FC = () => {
 						setSelectedDay(toDateString(next));
 					}}
 					onView={setView}
+					onOpenSession={(sessionId) =>
+						router.push(
+							buildSessionHref(sessionId, buildAgendaHref(date, view))
+						)
+					}
 					onSelectSlot={({ date: slotDate, time, durationMinutes }) => {
 						const allDayLike = durationMinutes >= 12 * 60;
 						openComposer(

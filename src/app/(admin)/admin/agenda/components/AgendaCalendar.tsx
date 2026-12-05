@@ -7,7 +7,6 @@ import { Calendar, Views, type View, type SlotInfo } from "react-big-calendar";
 import withDragAndDrop, {
 	type EventInteractionArgs
 } from "react-big-calendar/lib/addons/dragAndDrop";
-import { useRouter } from "next/navigation";
 
 import { cn } from "@/utils";
 
@@ -45,6 +44,7 @@ type AgendaCalendarProps = HTMLAttributes<HTMLDivElement> & {
 	events: AgendaCalendarEvent[];
 	onNavigate: (date: Date) => void;
 	onView: (view: View) => void;
+	onOpenSession: (sessionId: string) => void;
 	onSelectSlot: (slot: {
 		date: string;
 		time: string;
@@ -60,13 +60,12 @@ const AgendaCalendar: FC<AgendaCalendarProps> = (props) => {
 		events,
 		onNavigate,
 		onView,
+		onOpenSession,
 		onSelectSlot,
 		onRequestReschedule,
 		className,
 		...restProps
 	} = props;
-
-	const router = useRouter();
 
 	const components = useMemo(
 		() => ({
@@ -253,7 +252,7 @@ const AgendaCalendar: FC<AgendaCalendarProps> = (props) => {
 				onSelectSlot={handleSelectSlot}
 				onSelectEvent={(event) => {
 					if (isExternalAgendaEvent(event.resource)) return;
-					router.push(`/admin/sessions/${event.resource.id}`);
+					onOpenSession(event.resource.id);
 				}}
 				onEventDrop={handleInteraction}
 				onEventResize={handleInteraction}

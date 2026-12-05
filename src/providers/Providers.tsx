@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SessionProvider } from "next-auth/react";
+import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Toaster } from "sonner";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,12 +28,14 @@ const Providers: FC<ProvidersProps> = (props) => {
 	);
 
 	return (
-		<SessionProvider {...restProps}>
-			<QueryClientProvider client={queryClient}>
-				{children}
-				<Toaster richColors position="bottom-right" closeButton />
-			</QueryClientProvider>
-		</SessionProvider>
+		<NuqsAdapter>
+			<SessionProvider {...restProps}>
+				<QueryClientProvider client={queryClient}>
+					{children}
+					<Toaster richColors position="bottom-right" closeButton />
+				</QueryClientProvider>
+			</SessionProvider>
+		</NuqsAdapter>
 	);
 };
 

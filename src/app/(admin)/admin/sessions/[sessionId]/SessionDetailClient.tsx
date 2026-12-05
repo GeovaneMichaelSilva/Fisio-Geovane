@@ -35,6 +35,10 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import {
+	AGENDA_RETURN_TO_PARAM,
+	sanitizeAgendaReturnTo
+} from "@/app/(admin)/admin/agenda/components/agendaUrlState";
+import {
 	formatBrl,
 	remainingCents,
 	SESSION_PAYMENT_STATUS_LABEL,
@@ -69,6 +73,9 @@ const SessionDetailClient: FC<SessionDetailClientProps> = (props) => {
 	const router = useRouter();
 	const searchParams = useSearchParams();
 	const modeParam = searchParams.get("mode");
+	const returnToParam = searchParams.get(AGENDA_RETURN_TO_PARAM);
+	/** Volta para a agenda no mesmo dia/visualização de onde o usuário saiu. */
+	const agendaHref = sanitizeAgendaReturnTo(returnToParam);
 	const [mode, setMode] = useState<SessionMode>(
 		modeParam === "clinical"
 			? "clinical"
@@ -182,8 +189,14 @@ const SessionDetailClient: FC<SessionDetailClientProps> = (props) => {
 
 	const setModeUrl = (next: SessionMode) => {
 		setMode(next);
-		const qs = next === "schedule" ? "" : `?mode=${next}`;
-		router.replace(`/admin/sessions/${sessionId}${qs}`, { scroll: false });
+		const params = new URLSearchParams();
+		if (next !== "schedule") params.set("mode", next);
+		/** Mantém o retorno à agenda ao trocar de aba. */
+		if (returnToParam) params.set(AGENDA_RETURN_TO_PARAM, returnToParam);
+		const qs = params.toString();
+		router.replace(`/admin/sessions/${sessionId}${qs ? `?${qs}` : ""}`, {
+			scroll: false
+		});
 	};
 
 	const goClinical = () => {
@@ -348,7 +361,7 @@ const SessionDetailClient: FC<SessionDetailClientProps> = (props) => {
 				<PageHeader
 					title="Sessão"
 					description="Não foi possível carregar este atendimento."
-					backHref="/admin/agenda"
+					backHref={agendaHref}
 					backLabel="Voltar para a agenda"
 				/>
 				<ErrorState
@@ -426,7 +439,7 @@ const SessionDetailClient: FC<SessionDetailClientProps> = (props) => {
 						? `${s.scheduledDate} · ${normalizeTime(String(s.scheduledTime)).slice(0, 5)} · ${s.serviceTypeName}`
 						: "Carregando…"
 				}
-				backHref="/admin/agenda"
+				backHref={agendaHref}
 				backLabel="Voltar para a agenda"
 				actions={sessionActions}
 			/>
